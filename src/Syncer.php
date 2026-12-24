@@ -57,7 +57,7 @@ final class Syncer
         $unused = array_diff(array_keys($available), $packages);
 
         if ($unused !== []) {
-            $this->result->notices[] = 'These packages offer subagents or commands: '.implode(', ', $unused).'. Add them to "extended.packages" in boost.json to use them.';
+            $this->result->notices[] = 'These packages offer subagents or commands: '.implode(', ', $unused).'. Add them to "packages" in config/boost-extended.php to use them.';
         }
 
         foreach (['subagents', 'commands'] as $kind) {

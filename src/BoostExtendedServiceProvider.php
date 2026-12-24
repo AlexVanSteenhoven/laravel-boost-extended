@@ -6,7 +6,6 @@ namespace AlexVanSteenhoven\BoostExtended;
 
 use AlexVanSteenhoven\BoostExtended\Listeners\SyncAfterBoost;
 use Illuminate\Console\Events\CommandFinished;
-use Illuminate\Console\Events\CommandStarting;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 
@@ -14,10 +13,11 @@ class BoostExtendedServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        $this->mergeConfigFrom(__DIR__.'/../config/boost-extended.php', 'boost-extended');
+        $path = __DIR__.'/../config/boost-extended.php';
+        $this->mergeConfigFrom($path, 'boost-extended');
 
-        // One instance, as it remembers settings between the two events.
-        $this->app->singleton(SyncAfterBoost::class);
+        // Merged per agent, so that a project only has to keep the agents it changes.
+        config()->set('boost-extended.agents', [...(require $path)['agents'], ...config('boost-extended.agents')]);
     }
 
     public function boot(): void
@@ -30,7 +30,6 @@ class BoostExtendedServiceProvider extends ServiceProvider
             __DIR__.'/../config/boost-extended.php' => config_path('boost-extended.php'),
         ], 'boost-extended-config');
 
-        Event::listen(CommandStarting::class, [SyncAfterBoost::class, 'starting']);
-        Event::listen(CommandFinished::class, [SyncAfterBoost::class, 'finished']);
+        Event::listen(CommandFinished::class, SyncAfterBoost::class);
     }
 }

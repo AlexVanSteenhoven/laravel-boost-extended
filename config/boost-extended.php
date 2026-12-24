@@ -6,15 +6,30 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Packages
+    |--------------------------------------------------------------------------
+    |
+    | The Composer and npm packages that may add subagents and commands, such
+    | as "acme/tools". Only list packages you trust: their Blade files run PHP
+    | during a sync, and their commands can contain shell snippets.
+    |
+    */
+
+    'packages' => [],
+
+    /*
+    |--------------------------------------------------------------------------
     | Models and Effort per Agent
     |--------------------------------------------------------------------------
     |
     | "models" maps the tiers used in .ai/subagents to a model and a default
-    | effort. A null model inherits the model of the session. The models
-    | under "extended" in boost.json win from these.
+    | effort. A null model inherits the model of the session.
     |
     | "efforts" lists the levels an agent accepts, from low to high. A level
     | that is not listed drops to the nearest lower one, or is left out.
+    |
+    | You can remove the agents you do not change. They then use the defaults
+    | of this package, also when a new version has newer models.
     |
     */
 

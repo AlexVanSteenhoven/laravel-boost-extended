@@ -30,19 +30,11 @@ php artisan boost:update
 
 That is all: there are no new commands and no extra questions. Every `boost:install` and `boost:update` now also syncs your subagents and commands.
 
-The first time, this package adds an `extended` group to Boost's own `boost.json`. Fill it in only if you need it, and commit it:
+To change a model or effort, or to allow a package, publish the config. It is the only place for settings:
 
-```json
-"extended": {
-    "models": { "opencode": { "high": "anthropic/claude-opus-5-6" } },
-    "packages": ["acme/tools"]
-}
+```bash
+php artisan vendor:publish --tag=boost-extended-config
 ```
-
-- `models`: a model per tier for one agent. These win from the config.
-- `packages`: the packages that may add subagents and commands.
-
-`boost:install` rebuilds `boost.json`, but this package puts your `extended` group back afterwards.
 
 ## Subagents
 
@@ -105,17 +97,26 @@ Each tier maps to a model per agent:
 | `high` | opus | gpt-6.2-sol | opus | claude-opus-5-6 | pro | claude-opus-5-5 | high |
 | `strongest` | fable | gpt-6.3-astra | opus | claude-fable-5.2 | pro | claude-opus-5-5 | high |
 
-OpenCode, Copilot, Cursor, Grok Build, Kiro and Pi have no default models, so they use the model of the session. Set them under `extended.models` in `boost.json`, or publish the config to change any model or effort:
+OpenCode, Copilot, Cursor, Grok Build, Kiro and Pi have no default models, so they use the model of the session. Set them in `config/boost-extended.php`:
 
-```bash
-php artisan vendor:publish --tag=boost-extended-config
+```php
+'agents' => [
+    'opencode' => [
+        'efforts' => [],
+        'models' => [
+            'high' => ['model' => 'anthropic/claude-opus-5-6'],
+        ],
+    ],
+],
 ```
+
+You only need to keep the agents you change. The others use the defaults of this package, also after an update.
 
 Effort is not written for Kiro, Pi and Antigravity, which have no such setting per subagent. For Junie, OpenCode, Copilot and Cursor it is off until you list the levels your models support under `efforts`, because an unknown level can make them fail.
 
 ## Subagents and commands from packages
 
-A package can ship them in `resources/boost/subagents` and `resources/boost/commands`. They are used only when the package is a direct Composer or npm dependency **and** you list it under `extended.packages` in `boost.json`. Your own file wins from one with the same name.
+A package can ship them in `resources/boost/subagents` and `resources/boost/commands`. They are used only when the package is a direct Composer or npm dependency **and** you list it under `packages` in `config/boost-extended.php`. Your own file wins from one with the same name.
 
 Files from packages cannot set hooks, MCP servers, permission modes or pre-approved tools. Their Blade files do run PHP during a sync, and their commands can contain shell snippets that run when you use them, so only list packages you trust.
 
