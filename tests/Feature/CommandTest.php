@@ -57,3 +57,9 @@ it('warns about numbered arguments', function (string $prompt, int $warnings): v
 
     expect($this->sync(['claude_code'])->warnings)->toHaveCount($warnings);
 })->with([['Fix $1.', 1], ['Fix $ARGUMENTS[0].', 1], ['Costs $100, $ARGUMENTS.', 0]]);
+
+it('rejects settings for an agent whose commands have none', function (): void {
+    $this->putFile('.ai/commands/fix.md', "---\ncursor:\n  model: x\n---\nFix it.");
+
+    expect($this->sync(['cursor'])->errors[0])->toContain('Cursor commands have no settings');
+});

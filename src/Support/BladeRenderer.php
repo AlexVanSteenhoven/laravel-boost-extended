@@ -6,7 +6,6 @@ namespace AlexVanSteenhoven\BoostExtended\Support;
 
 use AlexVanSteenhoven\BoostExtended\Exceptions\SourceException;
 use Laravel\Boost\Concerns\RendersBladeGuidelines;
-use Throwable;
 
 /** Renders Blade the way Boost does for guidelines and skills. */
 final class BladeRenderer
@@ -15,11 +14,8 @@ final class BladeRenderer
 
     public function render(string $path): string
     {
-        try {
-            $content = $this->renderBladeFile($path);
-        } catch (Throwable $e) {
-            throw new SourceException('Blade could not render it: '.$e->getMessage());
-        }
+        // Boost catches render errors itself, and then returns nothing.
+        $content = $this->renderBladeFile($path);
 
         if (trim($content) === '') {
             throw new SourceException('Blade could not render it, or it is empty.');

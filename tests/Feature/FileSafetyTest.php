@@ -83,11 +83,16 @@ it('recognises .ai through a link with another drive letter case', function (): 
 it('does not write through a link to a missing file', function (): void {
     $this->putFile('.ai/commands/fix.md', 'Fix it.');
     mkdir("{$this->root}/.claude/commands", 0755, true);
-    symlink("{$this->root}/.ai/commands/new.md", "{$this->root}/.claude/commands/fix.md");
+    $link = "{$this->root}/.claude/commands/fix.md";
+    PHP_OS_FAMILY === 'Windows'
+        ? exec('mklink /J "'.str_replace('/', '\\', $link).'" "'.str_replace('/', '\\', "{$this->root}/missing").'"')
+        : symlink("{$this->root}/missing", $link);
 
-    expect($this->sync(['claude_code'])->errors[0])->toContain('link to a file that does not exist')
-        ->and($this->readFile('.ai/commands/new.md'))->toBeNull();
-})->skipOnWindows();
+    expect($this->sync(['claude_code'])->blocked)->toBe(['.claude/commands/fix.md'])
+        ->and(file_exists("{$this->root}/missing"))->toBeFalse();
+
+    PHP_OS_FAMILY === 'Windows' ? rmdir($link) : unlink($link);
+});
 
 it('rejects two files that differ only in case', function (): void {
     $this->putFile('.ai/commands/Fix.md', 'One.');
@@ -118,3 +123,25 @@ it('accepts letters from any language in a filename', function (): void {
 
     expect($this->sync(['claude_code'])->written)->toBe(['.claude/commands/één twee.md']);
 });
+
+it('reports a file it cannot write', function (): void {
+    $this->putFile('.ai/commands/fix.md', 'Fix it.');
+    $this->putFile('.claude', 'A file where a folder should be.');
+
+    expect($this->sync(['claude_code'])->errors)->toBe(['.claude/commands/fix.md could not be written.']);
+});
+
+it('reports a file it cannot delete', function (): void {
+    $this->putFile('.ai/commands/fix.md', 'Fix it.');
+    $this->sync(['claude_code']);
+    unlink("{$this->root}/.ai/commands/fix.md");
+
+    // Windows looks at the file, Linux and macOS at the folder.
+    chmod("{$this->root}/.claude/commands/fix.md", 0444);
+    chmod("{$this->root}/.claude/commands", 0555);
+    $result = $this->sync(['claude_code']);
+    chmod("{$this->root}/.claude/commands", 0755);
+    chmod("{$this->root}/.claude/commands/fix.md", 0644);
+
+    expect($result->errors)->toBe(['.claude/commands/fix.md could not be deleted.']);
+})->skip(fn (): bool => function_exists('posix_geteuid') && posix_geteuid() === 0, 'root may delete everything');

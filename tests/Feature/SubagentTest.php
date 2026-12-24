@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use AlexVanSteenhoven\BoostExtended\AgentFormat;
+use AlexVanSteenhoven\BoostExtended\Support\AgentFormat;
 
 it('replaces three handwritten versions of one subagent', function (): void {
     $this->putFile('.ai/subagents/backend-builder.md', <<<'MD'
@@ -166,6 +166,7 @@ it('rejects a source it cannot trust', function (string $content, string $messag
     'no frontmatter' => ['Go.', 'needs a "description"'],
     'no prompt' => ["---\ndescription: A.\n---\n", 'prompt is empty'],
     'not closed' => ["---\ndescription: A.\nGo.", 'no closing'],
+    'a list' => ["---\n- a\n---\nGo.", 'must contain "key: value"'],
     'bad yaml' => ["---\ndescription: A: b: c\n---\nGo.", 'not valid YAML'],
     'bad name' => ["---\nname: ../a\ndescription: A.\n---\nGo.", 'may only contain'],
     'block without settings' => ["---\ndescription: A.\nclaude_code: Read\n---\nGo.", 'must contain settings'],
@@ -256,3 +257,22 @@ it('rejects a file with only empty frontmatter', function (): void {
 
     expect($this->sync(['claude_code'])->errors[0])->toContain('prompt is empty');
 });
+
+it('rejects text that JSON cannot hold', function (): void {
+    $this->putFile('.ai/subagents/a.md', "---\ndescription: A.\n---\nGo \xFF.");
+
+    expect($this->sync(['codex'])->errors[0])->toContain('cannot be written');
+});
+
+it('explains a mistake in the config and keeps the old output', function (array $config): void {
+    $this->putFile('.ai/subagents/reviewer.md', REVIEWER);
+    $this->sync(['claude_code']);
+    config()->set('boost-extended.agents.claude_code', $config);
+
+    $result = $this->sync(['claude_code']);
+    expect($result->errors[0])->toContain('"claude_code" in config/boost-extended.php')->and($result->deleted)->toBe([]);
+})->with([
+    'model' => [['models' => ['high' => ['model' => ['opus']]]]],
+    'effort' => [['models' => ['high' => ['effort' => 'hgh']]]],
+    'efforts' => [['efforts' => 'high']],
+]);

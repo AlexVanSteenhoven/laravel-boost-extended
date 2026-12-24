@@ -1,21 +1,31 @@
 # Laravel Boost Extended
 
-[Laravel Boost](https://github.com/laravel/boost) syncs guidelines, rules and skills from `.ai/` to your AI agents. This package does the same for **subagents** and **commands**: write them once, and `php artisan boost:update` writes the right file for every agent in your `boost.json`.
+[Laravel Boost](https://github.com/laravel/boost) syncs guidelines, rules and skills from `.ai/` to your AI agents. This package does the same for **subagents** and **commands**.
+
+Every agent wants these files in its own folder, format and model names. You write them once in Markdown, and `php artisan boost:update` creates the right file for each agent in your `boost.json`.
+
+- **All 13 agents of Boost** are recognised; [this table](#where-the-files-go) shows what each one supports
+- **Model tiers**: write `model: high`, and each agent gets its own model and effort
+- **No new commands**: it runs along with `boost:install` and `boost:update`
+- **Blade** templates, and subagents and commands [from packages](#subagents-and-commands-from-packages)
+- **Safe**: files you wrote yourself are never changed or deleted
 
 ```
 .ai/
-├─ guidelines/      synced by Laravel Boost
-├─ rules/           synced by Laravel Boost
-├─ skills/          synced by Laravel Boost
-├─ subagents/       synced by this package
-│  ├─ reviewer.md
-├─ commands/        synced by this package
-│  ├─ fix.md
+├─ guidelines/        synced by Laravel Boost
+├─ rules/             synced by Laravel Boost
+├─ skills/            synced by Laravel Boost
+├─ subagents/         synced by this package
+│  └─ reviewer.md
+└─ commands/          synced by this package
+   └─ fix.md
 ```
 
 ## Installation
 
-Requires PHP 8.2, Laravel 12 or 13, and Laravel Boost 2.7 or newer. The package is not on Packagist yet, so add its location to your `composer.json` first:
+You need PHP 8.2 or newer, Laravel 12 or 13, and Laravel Boost 2.7 or a newer 2.x version.
+
+The package is not on Packagist yet. Clone it next to your project and add its location to your `composer.json`:
 
 ```json
 "repositories": [
@@ -25,20 +35,46 @@ Requires PHP 8.2, Laravel 12 or 13, and Laravel Boost 2.7 or newer. The package 
 
 ```bash
 composer require --dev alexvansteenhoven/laravel-boost-extended:dev-main
-php artisan boost:update
 ```
 
-That is all: there are no new commands and no extra questions. Every `boost:install` and `boost:update` now also syncs your subagents and commands.
+If you do not have a `boost.json` yet, run `php artisan boost:install` and pick your agents.
 
-To change a model or effort, or to allow a package, publish the config. It is the only place for settings:
+## Quick start
 
-```bash
-php artisan vendor:publish --tag=boost-extended-config
-```
+1. Create `.ai/subagents/reviewer.md`:
+
+   ```markdown
+   ---
+   description: Reviews a branch against the plan.
+   model: high
+   ---
+
+   Review the changes on this branch.
+   ```
+
+2. Run `php artisan boost:update`. It ends with a line such as:
+
+   ```
+   Subagents and commands: 2 written, 0 unchanged, 0 deleted.
+   ```
+
+3. Your agents now have a `reviewer` subagent. Some agents only load new files after a restart.
+
+To change something, edit the file in `.ai/` and run `boost:update` again. Changes in the generated files are overwritten.
+
+## When it syncs
+
+After every successful `boost:install` or `boost:update` that you run in a terminal or a Composer script. It does not sync when:
+
+- Boost itself failed
+- `boost.json` is missing, invalid or has no agents
+- another Artisan command calls the Boost command with `$this->call()`
+
+A problem in this package is shown after Boost's own output, and never makes the Boost command fail.
 
 ## Subagents
 
-`.ai/subagents/reviewer.md`:
+A subagent has settings between the `---` lines, and its prompt below them. Only `description` is required:
 
 ```markdown
 ---
@@ -58,18 +94,53 @@ Review the changes on this branch.
 | Key | |
 |---|---|
 | `description` | Required. Tells the agent when to use this subagent. |
-| `name` | Defaults to the filename. |
-| `model` | `cheapest`, `medium`, `high` or `strongest`. Leave it out to use the model of the session. |
+| `name` | Letters, digits, `-` and `_`. Defaults to the filename. |
+| `model` | `cheapest`, `medium`, `high` or `strongest`. Leave it out, or use `inherit`, for the model of the session. |
 | `effort` | `low`, `medium`, `high`, `xhigh` or `max`. Defaults to the effort of the tier. |
-| an agent's name | Extra settings for that agent only. They win from the shared ones, and `null` removes one. |
+| an agent's name | Settings for that agent only, see below. |
 
-The agent names are the ones in `boost.json`: `amp`, `antigravity`, `claude_code`, `codex`, `copilot`, `cursor`, `factory`, `grok_build`, `junie`, `kiro`, `opencode`, `pi` and `zed`.
+For Claude Code this becomes `.claude/agents/reviewer.md`:
 
-Any other key is an error. Settings like `tools` work differently in each agent, so they belong in the block of that agent. When you limit a subagent for one agent but not for another, the sync tells you.
+```markdown
+---
+# Generated by laravel-boost-extended from .ai/subagents/reviewer.md
+name: reviewer
+description: 'Reviews a branch against the plan.'
+model: opus
+effort: xhigh
+tools: 'Read, Glob, Grep'
+---
+
+Review the changes on this branch.
+```
+
+And for Codex `.codex/agents/reviewer.toml`:
+
+```toml
+# Generated by laravel-boost-extended from .ai/subagents/reviewer.md
+name = "reviewer"
+description = "Reviews a branch against the plan."
+model = "gpt-6.2-sol"
+model_reasoning_effort = "xhigh"
+developer_instructions = "Review the changes on this branch."
+```
+
+### Settings for one agent
+
+Settings like `tools` work differently in each agent, so they go in a block with the name of that agent. They are copied as they are, win from the shared settings, and `null` removes one. This is also how you use an exact model for one subagent:
+
+```yaml
+claude_code:
+  model: claude-opus-5-5
+```
+
+The names are the ones in `boost.json`: `amp`, `antigravity`, `claude_code`, `codex`, `copilot`, `cursor`, `factory`, `grok_build`, `junie`, `kiro`, `opencode`, `pi` and `zed`.
+
+Any other key at the top level is an error, so that a limit such as `tools` is never dropped without you knowing. If a subagent is limited for one agent but not for another, the sync tells you.
 
 ## Commands
 
-`.ai/commands/fix.md`:
+A command is a prompt that you start yourself, such as `/fix 123`. This is `.ai/commands/fix.md`:
 
 ```markdown
 ---
@@ -80,15 +151,56 @@ argument-hint: "[issue]"
 Fix issue $ARGUMENTS and add a test.
 ```
 
-Both keys are optional, and agent blocks work here too. Use `$ARGUMENTS` for what you type after the command; it is translated for each agent. Numbered arguments such as `$1` mean something else in each agent, so you get a warning for those.
+Both settings are optional, and a file with only a prompt works too. `argument-hint` is used by Claude Code, Copilot, Factory, Grok Build and Pi. Blocks for one agent work here as well, except for Cursor and Kiro, whose commands have no settings.
+
+`$ARGUMENTS` is what you type after the command. It is translated for the agents that write it differently: Junie, Copilot and Cursor. Numbered arguments such as `$1` mean something else in each agent, so you get a warning for those.
+
+## Files and names
+
+- Files end in `.md` or `.blade.php`. Files in subfolders are not used, and you get a warning about those folders.
+- A filename may contain letters, digits, spaces, `.`, `-` and `_`.
+- Two files cannot have the same name, also not with different capitals, and two subagents cannot have the same `name`.
+- Put quotes around values that contain `[`, `{` or `: `, such as `argument-hint: "[issue]"`.
 
 ## Blade
 
-Name a file `reviewer.blade.php` to use Blade, in the settings as well as in the prompt. `$assist` works as it does in Boost's own guidelines.
+Name a file `reviewer.blade.php` to use Blade, in the settings as well as in the prompt. `$assist` works as it does in Boost's own guidelines:
 
-## Models
+```blade
+Run the tests with `{{ $assist->artisanCommand('test') }}`.
+```
 
-Each tier maps to a model per agent:
+## Configuration
+
+Without a config file, the defaults below are used. To change a model or effort, or to allow a package, publish the config. It is the only place for settings:
+
+```bash
+php artisan vendor:publish --tag=boost-extended-config
+```
+
+Then keep only what you change in `config/boost-extended.php`. This is a complete config:
+
+```php
+return [
+    'packages' => ['acme/tools'],
+
+    'agents' => [
+        'opencode' => [
+            'efforts' => [],
+            'models' => [
+                'cheapest' => ['model' => 'anthropic/claude-haiku-5-5'],
+                'medium' => ['model' => 'anthropic/claude-sonnet-5-6'],
+                'high' => ['model' => 'anthropic/claude-opus-5-6'],
+                'strongest' => ['model' => 'anthropic/claude-opus-5-6'],
+            ],
+        ],
+    ],
+];
+```
+
+Agents you leave out keep the defaults of this package, also after an update. An agent you do list is replaced as a whole, so include all its tiers and `efforts`. Run `boost:update` after a change.
+
+### Models
 
 | Tier | Claude Code | Codex | Junie | Factory | Antigravity | Amp | Effort |
 |---|---|---|---|---|---|---|---|
@@ -97,32 +209,41 @@ Each tier maps to a model per agent:
 | `high` | opus | gpt-6.2-sol | opus | claude-opus-5-6 | pro | claude-opus-5-5 | high |
 | `strongest` | fable | gpt-6.3-astra | opus | claude-fable-5.2 | pro | claude-opus-5-5 | high |
 
-OpenCode, Copilot, Cursor, Grok Build, Kiro and Pi have no default models, so they use the model of the session. Set them in `config/boost-extended.php`:
+Amp's models also have their provider in front, such as `anthropic/claude-opus-5-5`. OpenCode, Copilot, Cursor, Grok Build, Kiro and Pi have no default models, so they use the model of the session until you set one.
 
-```php
-'agents' => [
-    'opencode' => [
-        'efforts' => [],
-        'models' => [
-            'high' => ['model' => 'anthropic/claude-opus-5-6'],
-        ],
-    ],
-],
-```
+The first match is used:
 
-You only need to keep the agents you change. The others use the defaults of this package, also after an update.
+1. the `model` in the block of the agent
+2. the tier in the config
+3. the model of the session. Amp cannot do that: it uses `medium` for a subagent without a tier, and gives an error for a tier without a model.
 
-Effort is not written for Kiro, Pi and Antigravity, which have no such setting per subagent. For Junie, OpenCode, Copilot and Cursor it is off until you list the levels your models support under `efforts`, because an unknown level can make them fail.
+### Effort
+
+The first match is used: the block of the agent, `effort` in the subagent, and then the effort of the tier.
+
+`efforts` in the config lists the levels an agent accepts. A shared level that is not in the list becomes the nearest lower one, or is left out if there is none. A level in the block of an agent is not checked.
+
+- **Claude Code, Codex, Factory, Grok Build and Amp** accept all five levels.
+- **Junie, OpenCode, Copilot and Cursor** get no effort until you list the levels your models support, because an unknown level can make them fail. OpenCode and Cursor write it as part of the model, so they also need a model.
+- **Kiro, Pi and Antigravity** have no effort setting per subagent.
 
 ## Subagents and commands from packages
 
-A package can ship them in `resources/boost/subagents` and `resources/boost/commands`. They are used only when the package is a direct Composer or npm dependency **and** you list it under `packages` in `config/boost-extended.php`. Your own file wins from one with the same name.
+A package can ship them in `resources/boost/subagents` and `resources/boost/commands`. They are used only when:
 
-Files from packages cannot set hooks, MCP servers, permission modes or pre-approved tools. Their Blade files do run PHP during a sync, and their commands can contain shell snippets that run when you use them, so only list packages you trust.
+1. the package is in the `composer.json` or `package.json` of your project, **and**
+2. you add its name to `packages` in the config
+
+The sync tells you when a package offers something you do not use yet. Your own file wins from a package file with the same name. If a package is temporarily not installed, its generated files stay.
+
+**Only list packages you trust.** Their Blade files run PHP during a sync, and their commands can contain shell snippets that run when you use them. The settings in their agent blocks are limited to the model, effort, tool limits, skills, step limits, mode and color. Anything else, such as hooks, MCP servers or permission modes, is an error.
 
 ## Your files are safe
 
-Generated files start with a `Generated by laravel-boost-extended` comment. A file without it is never changed or deleted. The sync names the files it skipped for that reason; move or delete them yourself to use the ones from `.ai/`. Generated files are removed when their source or their agent is gone. When a source has an error, its last working version stays.
+- Generated files start with a `Generated by laravel-boost-extended` comment. **A file without it is never changed or deleted.** The sync names the files it skipped for that reason.
+- Generated files are deleted when their source is gone, or when you remove their agent from `boost.json`.
+- When a source has an error, the sync shows it and the last working version stays.
+- `boost.json` is only read, never changed.
 
 ## Where the files go
 
@@ -142,6 +263,8 @@ Generated files start with a `Generated by laravel-boost-extended` comment. A fi
 | Pi | `.pi/agents/*.md` | `.pi/prompts/*.md` |
 | Zed | – | – |
 
+An agent that does not support one of the two is skipped, and the sync tells you.
+
 ## Known limits
 
 - **Zed** has no custom subagents or command files yet, so it gets nothing.
@@ -160,15 +283,27 @@ Generated files start with a `Generated by laravel-boost-extended` comment. A fi
 2. Move settings such as `tools` into the block of their agent, and replace the model with a tier.
 3. Delete the old files in the folders of the agents, and run `php artisan boost:update`.
 
+## Uninstalling
+
+To delete the generated files too, first move your files out of `.ai/subagents` and `.ai/commands`, empty `packages` in the config, and run `php artisan boost:update`. Then:
+
+```bash
+composer remove --dev alexvansteenhoven/laravel-boost-extended
+```
+
+Delete `config/boost-extended.php` if you published it.
+
 ## Development
 
 ```bash
-composer test        # static analysis, code style and tests
-composer test:unit   # only the tests
-composer lint        # fix the code style
+composer test           # static analysis, code style and tests
+composer test:unit      # only the tests
+composer test:coverage  # the tests, with at least 90% coverage (needs Xdebug or PCOV)
+composer analyse        # only the static analysis (PHPStan, highest level)
+composer lint           # fix the code style
 ```
 
-See [CHANGELOG](CHANGELOG.md) for what has changed.
+See the [changelog](CHANGELOG.md) for what has changed.
 
 ## License
 

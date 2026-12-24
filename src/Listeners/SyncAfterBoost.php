@@ -4,10 +4,11 @@ declare(strict_types=1);
 
 namespace AlexVanSteenhoven\BoostExtended\Listeners;
 
-use AlexVanSteenhoven\BoostExtended\Syncer;
-use AlexVanSteenhoven\BoostExtended\SyncResult;
+use AlexVanSteenhoven\BoostExtended\Support\Syncer;
+use AlexVanSteenhoven\BoostExtended\Support\SyncResult;
 use Illuminate\Console\Events\CommandFinished;
 use Laravel\Boost\Support\Config;
+use RuntimeException;
 use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Output\OutputInterface;
 use Throwable;
@@ -33,8 +34,19 @@ final class SyncAfterBoost
                 return;
             }
 
-            $result = (new Syncer(base_path(), config('boost-extended.agents')))
-                ->sync($agents, config('boost-extended.packages'));
+            /** @var array{agents: array<string, mixed>} $defaults */
+            $defaults = require __DIR__.'/../../config/boost-extended.php';
+
+            // Merged per agent, so that a project only has to keep the agents it changes.
+            $settings = [...$defaults['agents'], ...config()->array('boost-extended.agents')];
+            $configured = config()->array('boost-extended.packages');
+            $packages = array_values(array_filter($configured, is_string(...)));
+
+            if (count($packages) !== count($configured)) {
+                throw new RuntimeException('"packages" in config/boost-extended.php may only contain names.');
+            }
+
+            $result = (new Syncer(base_path(), $settings))->sync($agents, $packages);
 
             $this->report($event->output, $result);
         } catch (Throwable $e) {

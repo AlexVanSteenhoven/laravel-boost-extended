@@ -2,11 +2,9 @@
 
 declare(strict_types=1);
 
-namespace AlexVanSteenhoven\BoostExtended;
+namespace AlexVanSteenhoven\BoostExtended\Support;
 
 use AlexVanSteenhoven\BoostExtended\Exceptions\SourceException;
-use AlexVanSteenhoven\BoostExtended\Support\BladeRenderer;
-use AlexVanSteenhoven\BoostExtended\Support\PackageSources;
 use Illuminate\Support\Str;
 
 /** Turns .ai/subagents and .ai/commands into the files each agent reads. */
@@ -23,7 +21,7 @@ final class Syncer
     /** @var array<int, string> packages that are switched on, but not installed right now */
     private array $missing;
 
-    /** @param  array<string, array<string, mixed>>  $config  the "agents" part of the config */
+    /** @param  array<array-key, mixed>  $config  the "agents" part of the config */
     public function __construct(private readonly string $root, private readonly array $config) {}
 
     /**
@@ -174,10 +172,10 @@ final class Syncer
 
         $supported = array_filter($formats, fn (AgentFormat $format): bool => $format->path($kind, 'x') !== null);
 
-        $skipped = array_map(fn (AgentFormat $format): string => $format->label, array_diff_key($formats, $supported));
+        $skipped = array_diff_key($formats, $supported);
 
         if ($skipped !== []) {
-            $this->result->notices[] = "No {$kind} for ".implode(', ', $skipped).': not supported inside a project.';
+            $this->result->notices[] = "No {$kind} for ".$this->labels($skipped).': not supported inside a project.';
         }
 
         foreach ($sources as $slug => $source) {
@@ -188,7 +186,7 @@ final class Syncer
 
                 try {
                     $this->files[$path] = $kind === 'subagents'
-                        ? $format->subagent($source, $agent, $this->config[$agent] ?? [])
+                        ? $format->subagent($source, $agent, $this->config[$agent] ?? null)
                         : $format->command($source, $agent);
                 } catch (SourceException $e) {
                     $this->result->errors[] = "{$source->label}: {$e->getMessage()}";
@@ -213,10 +211,14 @@ final class Syncer
         $unlimited = array_filter($formats, fn (AgentFormat $format, string $agent): bool => ! isset($wanted[$agent]) || ! $format->enforcesLimits, ARRAY_FILTER_USE_BOTH);
 
         if ($wanted !== [] && $unlimited !== []) {
-            $labels = fn (array $formats): string => implode(', ', array_map(fn (AgentFormat $format): string => $format->label, $formats));
-
-            $this->result->notices[] = "{$source->label} limits its tools for {$labels($wanted)}, but not for {$labels($unlimited)}.";
+            $this->result->notices[] = "{$source->label} limits its tools for {$this->labels($wanted)}, but not for {$this->labels($unlimited)}.";
         }
+    }
+
+    /** @param  array<string, AgentFormat>  $formats */
+    private function labels(array $formats): string
+    {
+        return implode(', ', array_map(fn (AgentFormat $format): string => $format->label, $formats));
     }
 
     private function write(string $path, string $content): void
@@ -229,12 +231,6 @@ final class Syncer
             return;
         }
 
-        if (is_link($target) && ! file_exists($target)) {
-            $this->result->errors[] = "{$path} is a link to a file that does not exist, so it is not written.";
-
-            return;
-        }
-
         $current = is_file($target) ? (string) file_get_contents($target) : null;
 
         if ($current !== null && str_replace("\r\n", "\n", $current) === $content) {
@@ -243,7 +239,8 @@ final class Syncer
             return;
         }
 
-        if ($current !== null ? ! AgentFormat::isGenerated($current) : file_exists($target)) {
+        // A link to a missing file does not "exist", but writing would create that file.
+        if ($current !== null ? ! AgentFormat::isGenerated($current) : (file_exists($target) || is_link($target))) {
             $this->result->blocked[] = $path;
 
             return;

@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace AlexVanSteenhoven\BoostExtended\Tests;
 
 use AlexVanSteenhoven\BoostExtended\BoostExtendedServiceProvider;
-use AlexVanSteenhoven\BoostExtended\Syncer;
-use AlexVanSteenhoven\BoostExtended\SyncResult;
+use AlexVanSteenhoven\BoostExtended\Support\Syncer;
+use AlexVanSteenhoven\BoostExtended\Support\SyncResult;
 use Illuminate\Filesystem\Filesystem;
 use Laravel\Boost\BoostServiceProvider;
 use Orchestra\Testbench\TestCase as Orchestra;

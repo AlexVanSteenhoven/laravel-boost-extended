@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace AlexVanSteenhoven\BoostExtended;
+namespace AlexVanSteenhoven\BoostExtended\Support;
 
 use AlexVanSteenhoven\BoostExtended\Exceptions\SourceException;
 use Symfony\Component\Yaml\Exception\ParseException;
@@ -21,7 +21,7 @@ final class Source
         'tools', 'disallowedTools', 'excludedTools', 'readonly', 'skills', 'steps', 'maxTurns', 'mode', 'color',
     ];
 
-    /** @param  array<string, array<string, mixed>>  $blocks */
+    /** @param  array<string, array<array-key, mixed>>  $blocks */
     private function __construct(
         public readonly string $label,
         public readonly string $name,
@@ -88,7 +88,7 @@ final class Source
         );
     }
 
-    /** @return array{array<string, mixed>, string} */
+    /** @return array{array<array-key, mixed>, string} */
     private static function split(string $content): array
     {
         $content = str_replace(["\r\n", "\r"], "\n", (string) preg_replace('/^\xEF\xBB\xBF/', '', $content));
@@ -115,7 +115,7 @@ final class Source
         return [$meta, trim($matches[2] ?? '')];
     }
 
-    /** @param  array<string, mixed>  $meta */
+    /** @param  array<array-key, mixed>  $meta */
     private static function text(array $meta, string $key): ?string
     {
         $value = $meta[$key] ?? null;

@@ -49,6 +49,7 @@
         "lint:check": "pint --parallel --test",
         "analyse": "phpstan analyse",
         "test:unit": "pest",
+        "test:coverage": "@php -d xdebug.mode=coverage vendor/bin/pest --parallel --coverage --min=90",
         "test": [
             "@analyse",
             "@lint:check",

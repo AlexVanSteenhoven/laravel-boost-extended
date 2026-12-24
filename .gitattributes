@@ -13,4 +13,3 @@
 /build              export-ignore
 /composer.lock      export-ignore
 /vendor             export-ignore
-/LOCAL-TEST.md      export-ignore

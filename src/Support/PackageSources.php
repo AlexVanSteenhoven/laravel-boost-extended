@@ -52,23 +52,26 @@ final class PackageSources
     {
         $composer = $this->json('composer.json');
         $npm = $this->json('package.json');
-        $vendor = $composer['config']['vendor-dir'] ?? 'vendor';
+        $vendor = data_get($composer, 'config.vendor-dir');
+        $vendor = is_string($vendor) ? $vendor : 'vendor';
         $folders = [];
 
         // shortcut: COMPOSER_VENDOR_DIR is not read, add it when someone uses it.
         foreach ([
-            [preg_match('~^([A-Za-z]:)?[/\\\\]~', $vendor) === 1 ? $vendor : "{$this->root}/{$vendor}", [...$composer['require'] ?? [], ...$composer['require-dev'] ?? []]],
-            ["{$this->root}/node_modules", [...$npm['dependencies'] ?? [], ...$npm['devDependencies'] ?? []]],
-        ] as [$directory, $packages]) {
-            foreach (array_keys($packages) as $name) {
-                $folders[$name][] = "{$directory}/{$name}";
+            [preg_match('~^([A-Za-z]:)?[/\\\\]~', $vendor) === 1 ? $vendor : "{$this->root}/{$vendor}", $composer, ['require', 'require-dev']],
+            ["{$this->root}/node_modules", $npm, ['dependencies', 'devDependencies']],
+        ] as [$directory, $json, $keys]) {
+            foreach ($keys as $key) {
+                foreach (is_array($json[$key] ?? null) ? array_keys($json[$key]) : [] as $name) {
+                    $folders[(string) $name][] = "{$directory}/{$name}";
+                }
             }
         }
 
         return $folders;
     }
 
-    /** @return array<string, mixed> */
+    /** @return array<array-key, mixed> */
     private function json(string $file): array
     {
         $path = "{$this->root}/{$file}";

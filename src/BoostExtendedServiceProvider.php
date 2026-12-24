@@ -13,11 +13,7 @@ class BoostExtendedServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        $path = __DIR__.'/../config/boost-extended.php';
-        $this->mergeConfigFrom($path, 'boost-extended');
-
-        // Merged per agent, so that a project only has to keep the agents it changes.
-        config()->set('boost-extended.agents', [...(require $path)['agents'], ...config('boost-extended.agents')]);
+        $this->mergeConfigFrom(__DIR__.'/../config/boost-extended.php', 'boost-extended');
     }
 
     public function boot(): void

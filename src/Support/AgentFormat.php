@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace AlexVanSteenhoven\BoostExtended;
+namespace AlexVanSteenhoven\BoostExtended\Support;
 
 use AlexVanSteenhoven\BoostExtended\Exceptions\SourceException;
 use Illuminate\Support\Arr;
@@ -17,6 +17,9 @@ final class AgentFormat
     private const RESTRICTIONS = ['tools', 'disallowedTools', 'excludedTools', 'readonly', 'commandExecutionPolicy', 'excludeDefaultComponents'];
 
     private const JSON = JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION | JSON_THROW_ON_ERROR;
+
+    /** @var array<string, self>|null */
+    private static ?array $all = null;
 
     /** @param  array<string, mixed>  $defaults */
     private function __construct(
@@ -36,9 +39,7 @@ final class AgentFormat
     /** @return array<string, self> keyed by the agent's name in boost.json */
     public static function all(): array
     {
-        static $formats;
-
-        return $formats ??= [
+        return self::$all ??= [
             'claude_code' => new self('Claude Code', '.claude/agents/%s.md', '.claude/commands/%s.md', effortKey: 'effort', argumentHint: true),
             'codex' => new self('Codex', '.codex/agents/%s.toml', effortKey: 'model_reasoning_effort', enforcesLimits: false),
             'opencode' => new self('OpenCode', '.opencode/agents/%s.md', '.opencode/commands/%s.md', effortSuffix: '#%s', defaults: ['mode' => 'subagent']),
@@ -68,13 +69,13 @@ final class AgentFormat
         return $pattern === null ? null : sprintf($pattern, $slug);
     }
 
-    /** @param  array<string, mixed>  $block */
+    /** @param  array<array-key, mixed>  $block */
     public static function isLimited(string $agent, array $block): bool
     {
         foreach ($block as $key => $value) {
             $limits = match (true) {
                 $value === null, $value === false => false,
-                $key === 'permission', $key === 'permissions' => array_intersect(['deny', 'ask'], Arr::flatten([$value])) !== [],
+                $key === 'permission', $key === 'permissions' => in_array('deny', Arr::flatten([$value]), true) || in_array('ask', Arr::flatten([$value]), true),
                 $key === 'permissionMode' => $value === 'plan',
                 // A map of switches, where only false takes something away.
                 $key === 'tools' && $agent === 'opencode' => in_array(false, (array) $value, true),
@@ -89,14 +90,19 @@ final class AgentFormat
         return false;
     }
 
-    /**
-     * @param  array{efforts?: array<int, string>, models?: array<string, array{model?: ?string, effort?: ?string}>}  $config
-     */
-    public function subagent(Source $source, string $agent, array $config): string
+    /** @param  mixed  $config  the settings of this agent in the config */
+    public function subagent(Source $source, string $agent, mixed $config): string
     {
-        $tier = ($config['models'] ?? [])[$source->tier ?? $this->fallbackTier ?? ''] ?? [];
-        $model = $tier['model'] ?? null;
-        $effort = self::supportedEffort($source->effort ?? $tier['effort'] ?? null, $config['efforts'] ?? []);
+        $tier = $source->tier ?? $this->fallbackTier;
+        $model = $tier === null ? null : data_get($config, "models.{$tier}.model");
+        $effort = $source->effort ?? ($tier === null ? null : data_get($config, "models.{$tier}.effort"));
+        $supported = data_get($config, 'efforts') ?? [];
+
+        if (($model !== null && ! is_string($model)) || ($effort !== null && ! in_array($effort, Source::EFFORTS, true)) || ! is_array($supported)) {
+            throw new SourceException("The settings of \"{$agent}\" in config/boost-extended.php are not valid. Efforts are ".implode(', ', Source::EFFORTS).'.');
+        }
+
+        $effort = self::supportedEffort($effort, $supported);
 
         // A model that already names its effort, like "x#high", keeps it.
         if ($model !== null && $effort !== null && $this->effortSuffix !== null && strpbrk($model, '#[') === false) {
@@ -145,7 +151,7 @@ final class AgentFormat
         ], fn (mixed $value): bool => $value !== null), $prompt);
     }
 
-    /** @param  array<int, string>  $supported */
+    /** @param  array<array-key, mixed>  $supported */
     private static function supportedEffort(?string $effort, array $supported): ?string
     {
         if ($effort === null) {
@@ -154,10 +160,10 @@ final class AgentFormat
 
         $upToEffort = array_slice(Source::EFFORTS, 0, (int) array_search($effort, Source::EFFORTS, true) + 1);
 
-        return array_values(array_intersect(array_reverse($upToEffort), $supported))[0] ?? null;
+        return Arr::first(array_reverse($upToEffort), fn (string $level): bool => in_array($level, $supported, true));
     }
 
-    /** @param  array<string, mixed>  $settings */
+    /** @param  array<array-key, mixed>  $settings */
     private static function markdown(Source $source, array $settings, string $prompt): string
     {
         $yaml = $settings === [] ? '' : Yaml::dump($settings, 6, 2, Yaml::DUMP_EMPTY_ARRAY_AS_SEQUENCE);
@@ -165,7 +171,7 @@ final class AgentFormat
         return "---\n# ".self::MARKER." from {$source->label}\n{$yaml}---\n\n{$prompt}\n";
     }
 
-    /** @param  array<string, mixed>  $settings */
+    /** @param  array<array-key, mixed>  $settings */
     private static function toml(Source $source, array $settings): string
     {
         $lines = ['# '.self::MARKER." from {$source->label}"];
@@ -186,7 +192,7 @@ final class AgentFormat
         return implode("\n", $lines)."\n";
     }
 
-    /** @param  array<string, mixed>  $settings */
+    /** @param  array<array-key, mixed>  $settings */
     private static function plugin(Source $source, array $settings): string
     {
         if (! isset($settings['model'])) {
