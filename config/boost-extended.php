@@ -11,7 +11,7 @@ return [
     |
     | "models" maps the tiers used in .ai/subagents to a model and a default
     | effort. A null model inherits the model of the session. Choices made in
-    | boost-extended:install live in boost-extended.json and win from these.
+    | boost-extended:install live under "extended" in boost.json and win from these.
     |
     | "efforts" lists the levels an agent accepts, from low to high. A level
     | that is not listed drops to the nearest lower one, or is left out.

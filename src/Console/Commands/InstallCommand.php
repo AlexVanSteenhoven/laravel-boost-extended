@@ -29,7 +29,10 @@ class InstallCommand extends Command
     public function handle(Config $boost): int
     {
         if ($this->agents($boost) === [] && $this->input->isInteractive() && confirm('Laravel Boost is not set up yet. Run boost:install now?')) {
+            // A command called from here raises no events, so the listener does not do this.
+            $previous = Settings::raw(base_path());
             $this->call('boost:install');
+            Settings::restore(base_path(), $previous);
         }
 
         if ($this->agents($boost) === []) {

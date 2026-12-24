@@ -28,7 +28,16 @@ composer require --dev alexvansteenhoven/laravel-boost-extended:dev-main
 php artisan boost-extended:install
 ```
 
-The wizard creates the folders, asks which models and packages to use, and asks before it replaces any file you wrote by hand. Your choices are saved in `boost-extended.json`, which you can commit.
+The wizard creates the folders, asks which models and packages to use, and asks before it replaces any file you wrote by hand. Your choices are saved under `extended` in Boost's own `boost.json`, which you can commit:
+
+```json
+"extended": {
+    "models": { "opencode": { "high": "anthropic/claude-opus-5-6" } },
+    "packages": ["acme/tools"]
+}
+```
+
+`boost:install` rebuilds `boost.json`, so this package puts these settings back afterwards.
 
 After that, `boost:update` and `boost:install` also sync your subagents and commands. To sync only those, run `php artisan boost-extended:sync`.
 
