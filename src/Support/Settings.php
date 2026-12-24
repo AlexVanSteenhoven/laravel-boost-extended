@@ -90,8 +90,8 @@ final class Settings
         $data[self::KEY] = $raw;
         // Same order and format as Boost, so the file does not change back and forth.
         ksort($data);
-        // Boost 2.7 writes no newline at the end, newer versions do.
-        $end = is_file($path) && ! str_ends_with((string) file_get_contents($path), "\n") ? '' : "\n";
+        // Boost 2.7 ends the file with "\r\n" on Windows, newer versions with "\n".
+        $end = is_file($path) && str_ends_with((string) file_get_contents($path), "\r\n") ? "\r\n" : "\n";
 
         if (@file_put_contents($path, json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR).$end) === false) {
             throw new RuntimeException('Could not write '.self::FILE.'.');
