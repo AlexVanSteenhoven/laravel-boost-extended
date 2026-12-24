@@ -35,7 +35,7 @@ it('skips the agents without command files', function (): void {
     $this->putFile('.ai/commands/fix.md', FIX);
     $result = $this->sync(['codex', 'zed', 'amp', 'antigravity']);
 
-    expect($result->written)->toBe([])->and($result->notices)->toHaveCount(4);
+    expect($result->written)->toBe([])->and($result->notices)->toBe(['No commands for Codex, Zed, Amp, Antigravity: not supported inside a project.']);
 });
 
 it('accepts a command without frontmatter', function (): void {

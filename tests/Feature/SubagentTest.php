@@ -92,7 +92,7 @@ it('says when an agent has no subagents or is unknown', function (): void {
     $result = $this->sync(['zed', 'my_agent']);
 
     expect($result->written)->toBe([])
-        ->and(implode("\n", $result->notices))->toContain('Zed has no subagents')->toContain('my_agent is not supported');
+        ->and(implode("\n", $result->notices))->toContain('No subagents for Zed')->toContain('my_agent is not supported');
 });
 
 it('has a config for every agent with subagents', function (): void {

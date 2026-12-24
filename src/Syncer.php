@@ -141,8 +141,10 @@ final class Syncer
 
         $supported = array_filter($formats, fn (AgentFormat $format): bool => $format->path($kind, 'x') !== null);
 
-        foreach (array_diff_key($formats, $supported) as $format) {
-            $this->result->notices[] = "{$format->label} has no {$kind} that can be stored in a project, so they are skipped.";
+        $skipped = array_map(fn (AgentFormat $format): string => $format->label, array_diff_key($formats, $supported));
+
+        if ($skipped !== []) {
+            $this->result->notices[] = "No {$kind} for ".implode(', ', $skipped).': not supported inside a project.';
         }
 
         foreach ($sources as $slug => $source) {
