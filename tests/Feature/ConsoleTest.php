@@ -73,6 +73,7 @@ it('puts the settings back after boost:install rebuilt boost.json', function (in
 
 it('keeps the format when Boost writes its own settings', function (): void {
     setUpBoost($this);
+    app(Config::class)->setAgents(['claude_code']);
     finish();
     $before = $this->readFile('boost.json');
     app(Config::class)->setAgents(['claude_code']);
