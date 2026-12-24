@@ -20,9 +20,6 @@ abstract class TestCase extends Orchestra
     {
         parent::setUp();
 
-        // Boost only starts outside "testing", but Laravel only fakes prompts inside it.
-        $this->app['env'] = 'testing';
-
         $this->root = str_replace('\\', '/', (string) realpath(sys_get_temp_dir())).'/boost-extended-'.bin2hex(random_bytes(6));
         mkdir($this->root);
         $this->app->setBasePath($this->root);
@@ -57,9 +54,9 @@ abstract class TestCase extends Orchestra
     }
 
     /** @param  array<int, string>  $packages */
-    public function sync(array $agents, array $packages = [], bool|array $replace = false, array $config = []): SyncResult
+    public function sync(array $agents, array $packages = [], array $config = []): SyncResult
     {
-        return (new Syncer($this->root, array_replace_recursive(config('boost-extended.agents'), $config)))->sync($agents, $packages, $replace);
+        return (new Syncer($this->root, array_replace_recursive(config('boost-extended.agents'), $config)))->sync($agents, $packages);
     }
 
     /** @return array{array<string, mixed>, string} the frontmatter and the prompt */

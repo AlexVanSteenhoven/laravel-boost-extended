@@ -29,9 +29,8 @@ final class Syncer
     /**
      * @param  array<int, string>  $agents  names as used in boost.json
      * @param  array<int, string>  $packages  packages that are switched on
-     * @param  bool|array<int, string>  $replace  handwritten files that may be replaced; true for all
      */
-    public function sync(array $agents, array $packages = [], bool|array $replace = false): SyncResult
+    public function sync(array $agents, array $packages = []): SyncResult
     {
         $this->result = new SyncResult;
         $this->files = [];
@@ -58,7 +57,7 @@ final class Syncer
         $unused = array_diff(array_keys($available), $packages);
 
         if ($unused !== []) {
-            $this->result->notices[] = 'These packages offer subagents or commands: '.implode(', ', $unused).'. Run boost:install to use them.';
+            $this->result->notices[] = 'These packages offer subagents or commands: '.implode(', ', $unused).'. Add them to "extended.packages" in boost.json to use them.';
         }
 
         foreach (['subagents', 'commands'] as $kind) {
@@ -74,7 +73,7 @@ final class Syncer
         $this->deleteStale();
 
         foreach ($this->files as $path => $content) {
-            $this->write($path, $content, $replace === true || in_array($path, (array) $replace, true));
+            $this->write($path, $content);
         }
 
         return $this->result;
@@ -220,7 +219,7 @@ final class Syncer
         }
     }
 
-    private function write(string $path, string $content, bool $replace): void
+    private function write(string $path, string $content): void
     {
         $target = "{$this->root}/{$path}";
 
@@ -244,7 +243,7 @@ final class Syncer
             return;
         }
 
-        if (! $replace && ($current !== null ? ! AgentFormat::isGenerated($current) : file_exists($target))) {
+        if ($current !== null ? ! AgentFormat::isGenerated($current) : file_exists($target)) {
             $this->result->blocked[] = $path;
 
             return;

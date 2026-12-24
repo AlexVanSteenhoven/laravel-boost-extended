@@ -7,18 +7,20 @@ namespace AlexVanSteenhoven\BoostExtended\Support;
 use Illuminate\Support\Facades\Validator;
 use RuntimeException;
 
-/** The choices made during boost:install, stored under "extended" in boost.json. */
+/** The settings under "extended" in boost.json. */
 final class Settings
 {
     private const FILE = 'boost.json';
 
     private const KEY = 'extended';
 
+    public const EMPTY = ['models' => [], 'packages' => []];
+
     /**
      * @param  array<int, string>  $packages
      * @param  array<string, array<string, string>>  $models  agent => tier => model
      */
-    public function __construct(public array $packages = [], public array $models = []) {}
+    public function __construct(public readonly array $packages = [], public readonly array $models = []) {}
 
     public static function load(string $root): self
     {
@@ -32,7 +34,7 @@ final class Settings
             'models.*' => 'array',
             'models.*.*' => 'string',
         ])->fails()) {
-            throw new RuntimeException('"'.self::KEY.'" in '.self::FILE.' is not valid. Fix it, or remove it and run boost:install.');
+            throw new RuntimeException('"'.self::KEY.'" in '.self::FILE.' is not valid. Fix it, or remove it to start again.');
         }
 
         return new self($data['packages'] ?? [], $data['models'] ?? []);
@@ -44,17 +46,12 @@ final class Settings
         return self::file($root)[self::KEY] ?? null;
     }
 
-    /** Puts settings back after boost:install, which deletes boost.json and creates a new one. */
-    public static function restore(string $root, mixed $raw): void
+    /** Adds the settings to boost.json, unless it already has some. */
+    public static function add(string $root, mixed $raw): void
     {
-        if ($raw !== null && self::raw($root) === null) {
+        if (self::raw($root) === null) {
             self::write($root, $raw);
         }
-    }
-
-    public function save(string $root): void
-    {
-        self::write($root, ['models' => $this->models, 'packages' => array_values($this->packages)]);
     }
 
     /**

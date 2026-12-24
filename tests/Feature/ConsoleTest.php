@@ -9,24 +9,17 @@ use Laravel\Boost\Support\Config;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
 
-function finish(string $command, int $exitCode = 0, bool $interactive = true): string
+function finish(string $command = 'boost:update', int $exitCode = 0): string
 {
-    $input = new ArrayInput([]);
-    $input->setInteractive($interactive);
-    event(new CommandFinished($command, $input, $output = new BufferedOutput, $exitCode));
+    event(new CommandFinished($command, new ArrayInput([]), $output = new BufferedOutput, $exitCode));
 
     return $output->fetch();
 }
 
-function setUpBoost(object $test, string ...$agents): void
+function setUpBoost(object $test, mixed $settings = null, array $agents = ['claude_code']): void
 {
-    $test->putFile('boost.json', json_encode(['agents' => $agents]));
+    $test->putFile('boost.json', json_encode(array_filter(['agents' => $agents, 'extended' => $settings], fn (mixed $value): bool => $value !== null)));
     $test->putFile('.ai/subagents/reviewer.md', REVIEWER);
-}
-
-function saveSettings(object $test, mixed $settings): void
-{
-    $test->putFile('boost.json', json_encode([...json_decode($test->readFile('boost.json'), true), 'extended' => $settings]));
 }
 
 function savedSettings(object $test): mixed
@@ -35,120 +28,38 @@ function savedSettings(object $test): mixed
 }
 
 it('syncs after Boost has succeeded', function (string $command): void {
-    setUpBoost($this, 'claude_code');
+    setUpBoost($this);
 
-    expect(finish($command))->toContain('1 written')->and($this->readFile('.claude/agents/reviewer.md'))->not->toBeNull();
+    expect(finish($command))->toContain('1 written')
+        ->and($this->readFile('.claude/agents/reviewer.md'))->not->toBeNull()
+        ->and(savedSettings($this))->toBe(['models' => [], 'packages' => []]);
 })->with(['boost:update', 'boost:install']);
 
 it('does nothing after a failed or another command', function (string $command, int $exitCode): void {
-    setUpBoost($this, 'claude_code');
+    setUpBoost($this);
 
-    expect(finish($command, $exitCode))->toBe('')->and($this->readFile('.claude/agents/reviewer.md'))->toBeNull();
-})->with([['boost:update', 1], ['migrate', 0]]);
+    expect(finish($command, $exitCode))->toBe('')
+        ->and($this->readFile('.claude/agents/reviewer.md'))->toBeNull()
+        ->and(savedSettings($this))->toBeNull();
+})->with([['boost:update', 1], ['boost:install', 1], ['migrate', 0]]);
 
-it('asks its questions after an interactive boost:install only', function (): void {
-    setUpBoost($this, 'claude_code');
-    finish('boost:update');
-    finish('boost:install', interactive: false);
-    expect(savedSettings($this))->toBeNull()->and($this->readFile('.claude/agents/reviewer.md'))->not->toBeNull();
-
-    // Nothing to ask here, but the choices are saved.
-    finish('boost:install');
-    expect(savedSettings($this))->toBe(['models' => [], 'packages' => []]);
+it('adds no commands', function (): void {
+    expect(preg_grep('/extended/', array_keys(Artisan::all())))->toBe([]);
 });
 
-it('adds no commands to the list', function (): void {
-    $commands = array_filter(Artisan::all(), fn (object $command): bool => str_starts_with((string) $command->getName(), 'boost-extended') && ! $command->isHidden());
-
-    expect($commands)->toBe([]);
-});
-
-it('changes nothing without a usable boost.json', function (?string $json): void {
-    setUpBoost($this, 'claude_code');
-    $this->artisan('boost-extended:sync')->assertSuccessful();
-    $json === null ? unlink("{$this->root}/boost.json") : $this->putFile('boost.json', $json);
-    unlink("{$this->root}/.ai/subagents/reviewer.md");
-
-    $this->artisan('boost-extended:sync')->assertFailed();
-    expect($this->readFile('.claude/agents/reviewer.md'))->not->toBeNull();
-})->with([null, '{broken', '{"agents": []}']);
-
-it('stops on broken settings', function (): void {
-    setUpBoost($this, 'claude_code');
-    saveSettings($this, 'broken');
-
-    $this->artisan('boost-extended:sync')->expectsOutputToContain('not valid')->assertFailed();
-    expect($this->readFile('.claude/agents/reviewer.md'))->toBeNull();
-});
-
-it('names the handwritten files it skipped, and fails on errors', function (): void {
-    setUpBoost($this, 'claude_code');
-    $this->putFile('.claude/agents/reviewer.md', 'Mine.');
-
-    $this->artisan('boost-extended:sync')->expectsOutputToContain('.claude/agents/reviewer.md')->assertSuccessful();
-    expect($this->readFile('.claude/agents/reviewer.md'))->toBe('Mine.');
-
-    $this->putFile('.ai/subagents/broken.md', 'No description.');
-    $this->artisan('boost-extended:sync')->assertFailed();
-});
-
-it('asks for packages, models and files to replace', function (): void {
-    setUpBoost($this, 'claude_code', 'opencode');
-    $this->putFile('.ai/subagents/other.md', str_replace('reviewer', 'other', REVIEWER));
-    $this->putFile('.claude/agents/reviewer.md', 'Mine.');
-    $this->putFile('.claude/agents/other.md', 'Mine too.');
+it('uses the settings in boost.json and leaves them alone', function (): void {
+    setUpBoost($this, $settings = ['packages' => ['acme/tools'], 'models' => ['opencode' => ['high' => 'x/y']]], ['opencode']);
     $this->putFile('composer.json', '{"require-dev": {"acme/tools": "*"}}');
     $this->putFile('vendor/acme/tools/resources/boost/commands/fix.md', 'Fix it.');
+    finish();
 
-    $this->artisan('boost-extended:sync', ['--ask' => true])
-        ->expectsQuestion('Which packages may add subagents and commands?', ['acme/tools'])
-        ->expectsQuestion('These agents have no default models. For which ones do you want to set them?', ['opencode'])
-        ->expectsQuestion('OpenCode: which model for "cheapest"?', '')
-        ->expectsQuestion('OpenCode: which model for "medium"?', '')
-        ->expectsQuestion('OpenCode: which model for "high"?', 'x/y')
-        ->expectsQuestion('OpenCode: which model for "strongest"?', '')
-        ->expectsQuestion('These files were not generated by this package. Which ones may be replaced?', ['.claude/agents/reviewer.md'])
-        ->assertSuccessful();
-
-    expect(savedSettings($this))->toBe(['models' => ['opencode' => ['high' => 'x/y']], 'packages' => ['acme/tools']])
-        ->and($this->readFile('.claude/agents/reviewer.md'))->toContain('Generated by')
-        ->and($this->readFile('.claude/agents/other.md'))->toBe('Mine too.')
-        ->and($this->readFile('.claude/commands/fix.md'))->toContain('Fix it.')
-        ->and($this->markdown('.opencode/agents/reviewer.md')[0]['model'])->toBe('x/y');
-
-    $before = $this->readFile('boost.json');
-    $this->artisan('boost-extended:sync')->assertSuccessful();
-    expect($this->readFile('boost.json'))->toBe($before)->and($this->readFile('.claude/agents/other.md'))->toBe('Mine too.');
-});
-
-it('stops on values of the wrong type', function (string $json): void {
-    setUpBoost($this, 'claude_code');
-    $this->putFile('boost.json', $json);
-
-    $this->artisan('boost-extended:sync')->assertFailed();
-    expect($this->readFile('.claude/agents/reviewer.md'))->toBeNull();
-})->with([
-    '{"agents": "claude_code"}',
-    '{"agents": ["claude_code"], "extended": {"models": {"opencode": "x/y"}}}',
-    '{"agents": ["claude_code"], "extended": {"packages": [["a"]]}}',
-]);
-
-it('keeps a selected package that is not installed right now', function (): void {
-    setUpBoost($this, 'claude_code');
-    $this->putFile('composer.json', '{"require-dev": {"acme/tools": "*", "acme/gone": "*"}}');
-    $this->putFile('vendor/acme/tools/resources/boost/commands/fix.md', 'Fix it.');
-    saveSettings($this, ['packages' => ['acme/gone', 'acme/tools', 'acme/removed']]);
-
-    $this->artisan('boost-extended:sync', ['--ask' => true])
-        ->expectsQuestion('Which packages may add subagents and commands?', ['acme/tools'])
-        ->assertSuccessful();
-
-    expect(savedSettings($this)['packages'])->toBe(['acme/gone', 'acme/tools']);
+    expect($this->markdown('.opencode/agents/reviewer.md')[0]['model'])->toBe('x/y')
+        ->and($this->readFile('.opencode/commands/fix.md'))->toContain('Fix it.')
+        ->and(savedSettings($this))->toBe($settings);
 });
 
 it('puts the settings back after boost:install rebuilt boost.json', function (int $exitCode): void {
-    setUpBoost($this, 'claude_code');
-    saveSettings($this, $settings = ['models' => ['opencode' => ['high' => 'x/y']], 'packages' => ['acme/tools']]);
+    setUpBoost($this, $settings = ['models' => ['opencode' => ['high' => 'x/y']], 'packages' => ['acme/tools']]);
 
     event(new CommandStarting('boost:install', new ArrayInput([]), new BufferedOutput));
     app(Config::class)->flush();
@@ -160,12 +71,43 @@ it('puts the settings back after boost:install rebuilt boost.json', function (in
         ->and(app(Config::class)->getAgents())->toBe(['junie']);
 })->with([0, 1]);
 
-it('keeps the settings and the format when Boost writes its own', function (): void {
-    setUpBoost($this, 'claude_code');
-    $this->artisan('boost-extended:sync', ['--ask' => true])->assertSuccessful();
+it('keeps the format when Boost writes its own settings', function (): void {
+    setUpBoost($this);
+    finish();
     $before = $this->readFile('boost.json');
     app(Config::class)->setAgents(['claude_code']);
 
-    expect($this->readFile('boost.json'))->toBe($before)
-        ->and(savedSettings($this))->toBe(['models' => [], 'packages' => []]);
+    expect($this->readFile('boost.json'))->toBe($before);
+});
+
+it('changes nothing without a usable boost.json', function (?string $json): void {
+    setUpBoost($this);
+    finish();
+    $json === null ? unlink("{$this->root}/boost.json") : $this->putFile('boost.json', $json);
+    unlink("{$this->root}/.ai/subagents/reviewer.md");
+    finish();
+
+    expect($this->readFile('.claude/agents/reviewer.md'))->not->toBeNull()
+        ->and($this->readFile('boost.json'))->toBe($json);
+})->with([null, '{broken', '{"agents": []}', '{"agents": "claude_code"}']);
+
+it('stops on settings of the wrong type', function (mixed $settings): void {
+    setUpBoost($this, $settings);
+
+    expect(finish())->toContain('not valid')
+        ->and($this->readFile('.claude/agents/reviewer.md'))->toBeNull()
+        ->and(savedSettings($this))->toBe($settings);
+})->with([
+    'text' => ['broken'],
+    'model without tier' => [['models' => ['opencode' => 'x/y']]],
+    'nested package' => [['packages' => [['a']]]],
+]);
+
+it('reports skipped files and errors', function (): void {
+    setUpBoost($this);
+    $this->putFile('.claude/agents/reviewer.md', 'Mine.');
+    $this->putFile('.ai/subagents/broken.md', "---\ndescription: <b>\n---");
+
+    expect(finish())->toContain('.claude/agents/reviewer.md')->toContain('.ai/subagents/broken.md')
+        ->and($this->readFile('.claude/agents/reviewer.md'))->toBe('Mine.');
 });
