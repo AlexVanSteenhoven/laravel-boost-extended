@@ -7,3 +7,10 @@
 /phpunit.xml.dist   export-ignore
 /pint.json          export-ignore
 /tests              export-ignore
+
+# Not in Git, but Composer copies them when the package is installed from a local path.
+/.phpunit.cache     export-ignore
+/build              export-ignore
+/composer.lock      export-ignore
+/vendor             export-ignore
+/LOCAL-TEST.md      export-ignore
