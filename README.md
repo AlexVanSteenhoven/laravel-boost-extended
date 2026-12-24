@@ -25,16 +25,8 @@ Every agent wants these files in its own folder, format and model names. You wri
 
 You need PHP 8.2 or newer, Laravel 12 or 13, and Laravel Boost 2.7 or a newer 2.x version.
 
-The package is not on Packagist yet. Put its folder next to your project and point `url` in your `composer.json` to it:
-
-```json
-"repositories": [
-    { "type": "path", "url": "../laravel-boost-extended" }
-]
-```
-
 ```bash
-composer require --dev alexvansteenhoven/laravel-boost-extended:dev-main
+composer require --dev alexvansteenhoven/laravel-boost-extended
 ```
 
 If you do not have a `boost.json` yet, run `php artisan boost:install` and pick your agents.
