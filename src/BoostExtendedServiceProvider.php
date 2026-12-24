@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace AlexVanSteenhoven\BoostExtended;
 
+use AlexVanSteenhoven\BoostExtended\Console\Commands\InstallCommand;
+use AlexVanSteenhoven\BoostExtended\Console\Commands\SyncCommand;
+use AlexVanSteenhoven\BoostExtended\Support\Settings;
 use Illuminate\Console\Events\CommandFinished;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Event;

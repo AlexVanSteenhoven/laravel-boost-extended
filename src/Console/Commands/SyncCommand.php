@@ -2,8 +2,10 @@
 
 declare(strict_types=1);
 
-namespace AlexVanSteenhoven\BoostExtended;
+namespace AlexVanSteenhoven\BoostExtended\Console\Commands;
 
+use AlexVanSteenhoven\BoostExtended\Console\Concerns\SyncsProject;
+use AlexVanSteenhoven\BoostExtended\Support\Settings;
 use Illuminate\Console\Command;
 use Laravel\Boost\Support\Config;
 use RuntimeException;

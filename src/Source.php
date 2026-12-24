@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace AlexVanSteenhoven\BoostExtended;
 
+use AlexVanSteenhoven\BoostExtended\Exceptions\SourceException;
 use Symfony\Component\Yaml\Exception\ParseException;
 use Symfony\Component\Yaml\Yaml;
 

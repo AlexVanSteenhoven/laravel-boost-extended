@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace AlexVanSteenhoven\BoostExtended;
+namespace AlexVanSteenhoven\BoostExtended\Support;
 
 /** Finds direct Composer and npm dependencies that ship subagents or commands. */
 final class PackageSources

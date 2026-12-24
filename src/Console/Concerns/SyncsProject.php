@@ -2,8 +2,11 @@
 
 declare(strict_types=1);
 
-namespace AlexVanSteenhoven\BoostExtended;
+namespace AlexVanSteenhoven\BoostExtended\Console\Concerns;
 
+use AlexVanSteenhoven\BoostExtended\Support\Settings;
+use AlexVanSteenhoven\BoostExtended\Syncer;
+use AlexVanSteenhoven\BoostExtended\SyncResult;
 use Laravel\Boost\Support\Config;
 
 /** What both commands need to run a sync and show its result. */

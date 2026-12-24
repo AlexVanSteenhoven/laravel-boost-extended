@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace AlexVanSteenhoven\BoostExtended;
 
+use AlexVanSteenhoven\BoostExtended\Exceptions\SourceException;
+use AlexVanSteenhoven\BoostExtended\Support\BladeRenderer;
+use AlexVanSteenhoven\BoostExtended\Support\PackageSources;
+
 /** Turns .ai/subagents and .ai/commands into the files each agent reads. */
 final class Syncer
 {

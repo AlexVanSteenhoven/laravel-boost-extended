@@ -2,8 +2,13 @@
 
 declare(strict_types=1);
 
-namespace AlexVanSteenhoven\BoostExtended;
+namespace AlexVanSteenhoven\BoostExtended\Console\Commands;
 
+use AlexVanSteenhoven\BoostExtended\AgentFormat;
+use AlexVanSteenhoven\BoostExtended\Console\Concerns\SyncsProject;
+use AlexVanSteenhoven\BoostExtended\Source;
+use AlexVanSteenhoven\BoostExtended\Support\PackageSources;
+use AlexVanSteenhoven\BoostExtended\Support\Settings;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\File;
 use Laravel\Boost\Support\Config;

@@ -2,8 +2,9 @@
 
 declare(strict_types=1);
 
-namespace AlexVanSteenhoven\BoostExtended;
+namespace AlexVanSteenhoven\BoostExtended\Support;
 
+use AlexVanSteenhoven\BoostExtended\Exceptions\SourceException;
 use Laravel\Boost\Concerns\RendersBladeGuidelines;
 use Throwable;
 
