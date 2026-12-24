@@ -49,7 +49,9 @@ final class Source
                 throw new SourceException("\"{$agent}\" must contain settings, such as \"tools: Read\".");
             }
 
-            $forbidden = $fromPackage ? array_diff(array_keys($block), self::PACKAGE_KEYS) : [];
+            // OpenCode's "tools" grants access instead of limiting it.
+            $allowed = $agent === 'opencode' ? array_diff(self::PACKAGE_KEYS, ['tools']) : self::PACKAGE_KEYS;
+            $forbidden = $fromPackage ? array_diff(array_keys($block), $allowed) : [];
 
             if ($forbidden !== []) {
                 throw new SourceException("Packages may not set \"{$agent}.".implode(', ', $forbidden).'".');

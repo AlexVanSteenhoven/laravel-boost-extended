@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace AlexVanSteenhoven\BoostExtended\Support;
 
+use Illuminate\Support\Facades\Validator;
 use RuntimeException;
 
 /** The choices made in the wizard, stored in boost-extended.json. */
@@ -31,7 +32,14 @@ final class Settings
         $data = json_decode((string) file_get_contents($root.'/'.self::FILE), true);
 
         // Treating a broken file as empty would delete the files of every package.
-        if (! is_array($data) || ! is_array($data['packages'] ?? []) || ! is_array($data['models'] ?? [])) {
+        if (Validator::make(['settings' => $data], [
+            'settings' => 'array',
+            'settings.packages' => 'array',
+            'settings.packages.*' => 'string',
+            'settings.models' => 'array',
+            'settings.models.*' => 'array',
+            'settings.models.*.*' => 'string',
+        ])->fails() || ! is_array($data)) {
             throw new RuntimeException(self::FILE.' is not valid. Fix it, or delete it and run boost-extended:install.');
         }
 

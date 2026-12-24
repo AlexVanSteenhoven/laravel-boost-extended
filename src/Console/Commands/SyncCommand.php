@@ -22,7 +22,7 @@ class SyncCommand extends Command
     public function handle(Config $boost): int
     {
         // An unreadable boost.json must not look like "no agents", as that would delete files.
-        if ($boost->getAgents() === []) {
+        if ($this->agents($boost) === []) {
             $this->error('No agents found in boost.json. Run boost:install first.');
 
             return self::FAILURE;

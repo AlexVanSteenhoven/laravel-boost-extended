@@ -224,3 +224,35 @@ it('rejects nested settings for Codex', function (): void {
 
     expect($this->sync(['codex'])->errors[0])->toContain('codex.mcp_servers');
 });
+
+it('knows which settings are a limit', function (string $agent, array $block, bool $limited): void {
+    expect(AgentFormat::isLimited($agent, $block))->toBe($limited);
+})->with([
+    ['claude_code', ['tools' => 'Read'], true],
+    ['claude_code', ['tools' => []], true],
+    ['claude_code', ['tools' => null], false],
+    ['claude_code', ['permissionMode' => 'plan'], true],
+    ['claude_code', ['permissionMode' => 'bypassPermissions'], false],
+    ['opencode', ['permission' => ['edit' => 'deny']], true],
+    ['opencode', ['permission' => ['edit' => 'allow']], false],
+    ['opencode', ['permissions' => [['action' => 'edit', 'effect' => 'deny']]], true],
+    ['opencode', ['tools' => ['bash' => true]], false],
+    ['opencode', ['tools' => ['bash' => false]], true],
+    ['cursor', ['readonly' => false], false],
+]);
+
+it('reads empty frontmatter', function (string $content, string $prompt): void {
+    $this->putFile('.ai/commands/a.md', $content);
+    $this->sync(['claude_code']);
+
+    expect($this->markdown('.claude/commands/a.md')[1])->toBe($prompt);
+})->with([
+    ["---\n---\nOne\n\n---\n\nTwo", "One\n\n---\n\nTwo\n"],
+    ["---\n\n---\nOne", "One\n"],
+]);
+
+it('rejects a file with only empty frontmatter', function (): void {
+    $this->putFile('.ai/commands/a.md', "---\n---");
+
+    expect($this->sync(['claude_code'])->errors[0])->toContain('prompt is empty');
+});

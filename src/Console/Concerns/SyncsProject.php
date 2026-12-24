@@ -8,6 +8,7 @@ use AlexVanSteenhoven\BoostExtended\Support\Settings;
 use AlexVanSteenhoven\BoostExtended\Syncer;
 use AlexVanSteenhoven\BoostExtended\SyncResult;
 use Laravel\Boost\Support\Config;
+use TypeError;
 
 /** What both commands need to run a sync and show its result. */
 trait SyncsProject
@@ -16,7 +17,17 @@ trait SyncsProject
     private function sync(Config $boost, Settings $settings, bool|array $replace = false): SyncResult
     {
         return (new Syncer(base_path(), $settings->applyTo(config('boost-extended.agents', []))))
-            ->sync($boost->getAgents(), $settings->packages, $replace);
+            ->sync($this->agents($boost), $settings->packages, $replace);
+    }
+
+    /** @return array<int, string> the agents in boost.json, or none when it is missing or not valid */
+    private function agents(Config $boost): array
+    {
+        try {
+            return array_values(array_filter($boost->getAgents(), is_string(...)));
+        } catch (TypeError) {
+            return [];
+        }
     }
 
     private function report(SyncResult $result): int

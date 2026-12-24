@@ -74,3 +74,54 @@ it('warns about subfolders', function (): void {
 
     expect($this->sync(['claude_code'])->warnings)->toHaveCount(1);
 });
+
+it('recognises .ai through a link with another drive letter case', function (): void {
+    $this->putFile('.ai/subagents/reviewer.md', REVIEWER);
+    mkdir("{$this->root}/.claude");
+    exec('mklink /J "'.str_replace('/', '\\', "{$this->root}/.claude/agents").'" "'.lcfirst(str_replace('/', '\\', "{$this->root}/.ai/subagents")).'"');
+
+    expect(is_dir("{$this->root}/.claude/agents"))->toBeTrue()
+        ->and($this->sync(['claude_code'], replace: true)->errors[0])->toContain('inside .ai/')
+        ->and($this->readFile('.ai/subagents/reviewer.md'))->toBe(REVIEWER);
+
+    rmdir("{$this->root}/.claude/agents");
+})->onlyOnWindows();
+
+it('does not write through a link to a missing file', function (): void {
+    $this->putFile('.ai/commands/fix.md', 'Fix it.');
+    mkdir("{$this->root}/.claude/commands", 0755, true);
+    symlink("{$this->root}/.ai/commands/new.md", "{$this->root}/.claude/commands/fix.md");
+
+    expect($this->sync(['claude_code'], replace: true)->errors[0])->toContain('link to a file that does not exist')
+        ->and($this->readFile('.ai/commands/new.md'))->toBeNull();
+})->skipOnWindows();
+
+it('rejects two files that differ only in case', function (): void {
+    $this->putFile('.ai/commands/Fix.md', 'One.');
+    $this->putFile('.ai/commands/fix.blade.php', 'Two.');
+
+    expect($this->sync(['claude_code'])->errors[0])->toContain('different case');
+});
+
+it('follows a source that is renamed to another case', function (): void {
+    $this->putFile('.ai/commands/Fix.md', 'Fix it.');
+    $this->sync(['claude_code']);
+    rename("{$this->root}/.ai/commands/Fix.md", "{$this->root}/.ai/commands/fix.md");
+    $this->sync(['claude_code']);
+
+    expect($this->readFile('.claude/commands/fix.md'))->toContain('Fix it.')
+        ->and($this->sync(['claude_code'])->written)->toBe([]);
+});
+
+it('rejects a filename that could break out of a comment', function (string $name): void {
+    $this->putFile(".ai/subagents/{$name}.md", REVIEWER);
+    $result = $this->sync(['claude_code', 'amp']);
+
+    expect($result->written)->toBe([])->and($result->errors[0])->toContain('a filename may only contain');
+})->with(["x\u{2028}globalThis.PWNED=1", 'x;y', "x'y"]);
+
+it('accepts letters from any language in a filename', function (): void {
+    $this->putFile('.ai/commands/één twee.md', 'Fix it.');
+
+    expect($this->sync(['claude_code'])->written)->toBe(['.claude/commands/één twee.md']);
+});

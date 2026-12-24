@@ -1,6 +1,7 @@
 <?php
 
 declare(strict_types=1);
+use Illuminate\Filesystem\Filesystem;
 
 function package(object $test, string $name, array $files, string $root = 'composer.json', string $key = 'require'): void
 {
@@ -79,3 +80,49 @@ it('does not let packages run code or skip approval', function (string $kind, st
     ['subagents', 'permissionMode: bypassPermissions'],
     ['commands', 'allowed-tools: Bash'],
 ]);
+
+it('does not let packages grant tools in OpenCode', function (): void {
+    package($this, 'acme/a', ['subagents/a.md' => "---\ndescription: A.\nopencode:\n  tools: {bash: true}\n---\nGo."]);
+
+    expect($this->sync(['opencode'], ['acme/a'])->errors[0])->toContain('Packages may not set "opencode.tools"');
+});
+
+it('prefers your own file when the names differ only in case', function (): void {
+    package($this, 'acme/a', ['commands/fix.md' => 'From A.']);
+    $this->putFile('.ai/commands/Fix.md', 'Mine.');
+
+    expect($this->sync(['claude_code'], ['acme/a'])->written)->toBe(['.claude/commands/Fix.md'])
+        ->and($this->readFile('.claude/commands/Fix.md'))->toContain('Mine.');
+});
+
+it('skips a package subagent with the name of your own', function (): void {
+    package($this, 'acme/a', ['subagents/reviewer.md' => REVIEWER]);
+    $this->putFile('.ai/subagents/mine.md', REVIEWER);
+    $result = $this->sync(['claude_code'], ['acme/a']);
+
+    expect($result->errors)->toBe([])->and($result->warnings[0])->toContain('acme/a:subagents/reviewer.md is not used')
+        ->and($result->written)->toBe(['.claude/agents/mine.md']);
+});
+
+it('keeps the files of a package that is not installed right now', function (): void {
+    package($this, 'acme-js', ['commands/js.md' => 'JS.'], 'package.json', 'dependencies');
+    $this->sync(['claude_code'], ['acme-js']);
+    (new Filesystem)->deleteDirectory("{$this->root}/node_modules");
+
+    $result = $this->sync(['claude_code'], ['acme-js']);
+    expect($result->deleted)->toBe([])->and($result->warnings[0])->toContain('acme-js is not installed');
+
+    $this->putFile('package.json', '{broken');
+    expect(fn () => $this->sync(['claude_code'], ['acme-js']))->toThrow(RuntimeException::class, 'package.json')
+        ->and($this->readFile('.claude/commands/js.md'))->not->toBeNull();
+
+    $this->putFile('package.json', '{}');
+    expect($this->sync(['claude_code'], ['acme-js'])->deleted)->toHaveCount(1);
+});
+
+it('finds packages in an absolute vendor folder', function (): void {
+    $this->putFile('elsewhere/acme/a/resources/boost/commands/fix.md', 'Fix it.');
+    $this->putFile('composer.json', json_encode(['require' => ['acme/a' => '*'], 'config' => ['vendor-dir' => "{$this->root}/elsewhere"]]));
+
+    expect($this->sync(['claude_code'], ['acme/a'])->written)->toHaveCount(1);
+});

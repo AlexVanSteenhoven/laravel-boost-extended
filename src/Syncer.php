@@ -7,6 +7,7 @@ namespace AlexVanSteenhoven\BoostExtended;
 use AlexVanSteenhoven\BoostExtended\Exceptions\SourceException;
 use AlexVanSteenhoven\BoostExtended\Support\BladeRenderer;
 use AlexVanSteenhoven\BoostExtended\Support\PackageSources;
+use Illuminate\Support\Str;
 
 /** Turns .ai/subagents and .ai/commands into the files each agent reads. */
 final class Syncer
@@ -18,6 +19,9 @@ final class Syncer
 
     /** @var array<int, string> existing output of a source that has an error */
     private array $kept;
+
+    /** @var array<int, string> packages that are switched on, but not installed right now */
+    private array $missing;
 
     /** @param  array<string, array<string, mixed>>  $config  the "agents" part of the config */
     public function __construct(private readonly string $root, private readonly array $config) {}
@@ -43,7 +47,14 @@ final class Syncer
             }
         }
 
-        $available = (new PackageSources($this->root))->available();
+        $packageSources = new PackageSources($this->root);
+        $available = $packageSources->available();
+        $this->missing = $packageSources->missing($packages);
+
+        foreach ($this->missing as $package) {
+            $this->result->warnings[] = "{$package} is not installed, so its files stay as they are.";
+        }
+
         $unused = array_diff(array_keys($available), $packages);
 
         if ($unused !== []) {
@@ -59,11 +70,12 @@ final class Syncer
             $this->render($kind, $formats, $this->sources($kind, $folders, $formats));
         }
 
+        // Delete first: on macOS "Review.md" and "review.md" are one file, so the other way around would delete the new one.
+        $this->deleteStale();
+
         foreach ($this->files as $path => $content) {
             $this->write($path, $content, $replace === true || in_array($path, (array) $replace, true));
         }
-
-        $this->deleteStale();
 
         return $this->result;
     }
@@ -95,15 +107,27 @@ final class Syncer
                 $slug = (string) $slug;
                 $label = $prefix.$variants[0];
 
-                if (isset($origins[$slug])) {
-                    if ($origins[$slug] !== '') {
-                        $this->result->warnings[] = "{$label} is not used, because {$origins[$slug]} has one with the same name.";
+                // The name ends up in comments and code, where a line break in it could add settings or run something.
+                if (preg_match('/\A\w[\w. -]*\z/u', $slug) !== 1) {
+                    $this->result->errors[] = $prefix.json_encode($slug, JSON_INVALID_UTF8_SUBSTITUTE).': a filename may only contain letters, digits, spaces, ".", "-" and "_".';
+
+                    continue;
+                }
+
+                // Case is ignored, because Windows and macOS see "Fix.md" and "fix.md" as one file.
+                $origin = $origins[mb_strtolower($slug)] ?? null;
+
+                if ($origin !== null) {
+                    if ($origin === (string) $package) {
+                        $this->result->errors[] = "{$label}: there is another file with the same name in different case.";
+                    } elseif ($origin !== '') {
+                        $this->result->warnings[] = "{$label} is not used, because {$origin} has one with the same name.";
                     }
 
                     continue;
                 }
 
-                $origins[$slug] = (string) $package;
+                $origins[mb_strtolower($slug)] = (string) $package;
 
                 try {
                     if (count($variants) > 1) {
@@ -115,6 +139,12 @@ final class Syncer
                     $source = Source::parse($kind, $slug, $label, $content, $package !== '');
 
                     if ($kind === 'subagents' && isset($names[strtolower($source->name)])) {
+                        if ($package !== '') {
+                            $this->result->warnings[] = "{$label} is not used, because {$names[strtolower($source->name)]} has the same name.";
+
+                            continue;
+                        }
+
                         throw new SourceException("The name \"{$source->name}\" is already used by {$names[strtolower($source->name)]}.");
                     }
 
@@ -180,7 +210,7 @@ final class Syncer
     /** @param  array<string, AgentFormat>  $formats */
     private function noteRestrictions(Source $source, array $formats): void
     {
-        $wanted = array_filter(AgentFormat::all(), fn (string $agent): bool => AgentFormat::isLimited($source->blocks[$agent] ?? []), ARRAY_FILTER_USE_KEY);
+        $wanted = array_filter(AgentFormat::all(), fn (string $agent): bool => AgentFormat::isLimited($agent, $source->blocks[$agent] ?? []), ARRAY_FILTER_USE_KEY);
         $unlimited = array_filter($formats, fn (AgentFormat $format, string $agent): bool => ! isset($wanted[$agent]) || ! $format->enforcesLimits, ARRAY_FILTER_USE_BOTH);
 
         if ($wanted !== [] && $unlimited !== []) {
@@ -200,6 +230,12 @@ final class Syncer
             return;
         }
 
+        if (is_link($target) && ! file_exists($target)) {
+            $this->result->errors[] = "{$path} is a link to a file that does not exist, so it is not written.";
+
+            return;
+        }
+
         $current = is_file($target) ? (string) file_get_contents($target) : null;
 
         if ($current !== null && str_replace("\r\n", "\n", $current) === $content) {
@@ -208,7 +244,7 @@ final class Syncer
             return;
         }
 
-        if (! $replace && ($current !== null ? ! AgentFormat::isGenerated($current) : file_exists($target) || is_link($target))) {
+        if (! $replace && ($current !== null ? ! AgentFormat::isGenerated($current) : file_exists($target))) {
             $this->result->blocked[] = $path;
 
             return;
@@ -237,10 +273,12 @@ final class Syncer
 
                 foreach ($pattern === null ? [] : $this->files($pattern) as $path) {
                     $target = "{$this->root}/{$path}";
+                    $content = (string) file_get_contents($target);
 
                     if (in_array(realpath($target), $current, true)
                         || $this->isInsideSources($target)
-                        || ! AgentFormat::isGenerated((string) file_get_contents($target))) {
+                        || ! AgentFormat::isGenerated($content)
+                        || Str::contains($content, array_map(fn (string $package): string => AgentFormat::MARKER." from {$package}:", $this->missing))) {
                         continue;
                     }
 
@@ -275,6 +313,8 @@ final class Syncer
             $target = dirname($target);
         }
 
-        return $sources !== false && $real !== false && str_starts_with($real.DIRECTORY_SEPARATOR, $sources.DIRECTORY_SEPARATOR);
+        // Case is ignored, because a Windows junction can point to "c:" while the project is on "C:".
+        return $sources !== false && $real !== false
+            && str_starts_with(mb_strtolower($real).DIRECTORY_SEPARATOR, mb_strtolower($sources).DIRECTORY_SEPARATOR);
     }
 }

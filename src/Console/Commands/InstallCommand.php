@@ -28,11 +28,11 @@ class InstallCommand extends Command
 
     public function handle(Config $boost): int
     {
-        if ($boost->getAgents() === [] && $this->input->isInteractive() && confirm('Laravel Boost is not set up yet. Run boost:install now?')) {
+        if ($this->agents($boost) === [] && $this->input->isInteractive() && confirm('Laravel Boost is not set up yet. Run boost:install now?')) {
             $this->call('boost:install');
         }
 
-        if ($boost->getAgents() === []) {
+        if ($this->agents($boost) === []) {
             $this->error('No agents found in boost.json. Run boost:install first.');
 
             return self::FAILURE;
@@ -46,7 +46,7 @@ class InstallCommand extends Command
 
             if ($this->input->isInteractive()) {
                 $this->choosePackages($settings);
-                $this->chooseModels($settings, $boost->getAgents());
+                $this->chooseModels($settings, $this->agents($boost));
             }
 
             $settings->save(base_path());
@@ -76,19 +76,22 @@ class InstallCommand extends Command
 
     private function choosePackages(Settings $settings): void
     {
-        $available = (new PackageSources(base_path()))->available();
+        $sources = new PackageSources(base_path());
+        $available = $sources->available();
 
         if ($available === []) {
             return;
         }
 
-        $settings->packages = array_map(strval(...), array_values(multiselect(
+        $missing = $sources->missing($settings->packages);
+
+        $settings->packages = [...$missing, ...array_map(strval(...), array_values(multiselect(
             label: 'Which packages may add subagents and commands?',
             options: collect($available)->map(fn (array $kinds, string $name): string => $name.' ('.implode(', ', array_keys($kinds)).')')->all(),
             default: array_values(array_intersect($settings->packages, array_keys($available))),
             scroll: 10,
-            hint: 'Only select packages you trust. Their commands can run shell snippets when you use them.',
-        )));
+            hint: 'Only select packages you trust. Their Blade files run PHP during a sync, and their commands can run shell snippets.',
+        )))];
     }
 
     /** @param  array<int, string>  $agents */

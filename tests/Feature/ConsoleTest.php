@@ -101,3 +101,29 @@ it('walks through the wizard', function (): void {
     $this->artisan('boost-extended:install', ['--no-interaction' => true])->assertSuccessful();
     expect($this->readFile('boost-extended.json'))->toBe($before)->and($this->readFile('.claude/agents/other.md'))->toBe('Mine too.');
 });
+
+it('stops on values of the wrong type', function (string $file, string $json): void {
+    setUpBoost($this, 'claude_code');
+    $this->putFile($file, $json);
+
+    $this->artisan('boost-extended:sync')->assertFailed();
+    expect($this->readFile('.claude/agents/reviewer.md'))->toBeNull();
+})->with([
+    ['boost.json', '{"agents": "claude_code"}'],
+    ['boost-extended.json', '{"models": {"opencode": "x/y"}}'],
+    ['boost-extended.json', '{"packages": [["a"]]}'],
+    ['boost-extended.json', '"text"'],
+]);
+
+it('keeps a selected package that is not installed right now', function (): void {
+    setUpBoost($this, 'claude_code');
+    $this->putFile('composer.json', '{"require-dev": {"acme/tools": "*", "acme/gone": "*"}}');
+    $this->putFile('vendor/acme/tools/resources/boost/commands/fix.md', 'Fix it.');
+    $this->putFile('boost-extended.json', '{"packages": ["acme/gone", "acme/tools", "acme/removed"]}');
+
+    $this->artisan('boost-extended:install')
+        ->expectsQuestion('Which packages may add subagents and commands?', ['acme/tools'])
+        ->assertSuccessful();
+
+    expect(json_decode($this->readFile('boost-extended.json'), true)['packages'])->toBe(['acme/gone', 'acme/tools']);
+});
