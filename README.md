@@ -25,7 +25,7 @@ Every agent wants these files in its own folder, format and model names. You wri
 
 You need PHP 8.2 or newer, Laravel 12 or 13, and Laravel Boost 2.7 or a newer 2.x version.
 
-The package is not on Packagist yet. Clone it next to your project and add its location to your `composer.json`:
+The package is not on Packagist yet. Put its folder next to your project and point `url` in your `composer.json` to it:
 
 ```json
 "repositories": [
@@ -158,7 +158,7 @@ Both settings are optional, and a file with only a prompt works too. `argument-h
 ## Files and names
 
 - Files end in `.md` or `.blade.php`. Files in subfolders are not used, and you get a warning about those folders.
-- A filename may contain letters, digits, spaces, `.`, `-` and `_`.
+- A filename may contain letters, digits, spaces, `.`, `-` and `_`. A subagent with a space or `.` in its filename needs its own `name`.
 - Two files cannot have the same name, also not with different capitals, and two subagents cannot have the same `name`.
 - Put quotes around values that contain `[`, `{` or `: `, such as `argument-hint: "[issue]"`.
 
@@ -236,7 +236,7 @@ A package can ship them in `resources/boost/subagents` and `resources/boost/comm
 
 The sync tells you when a package offers something you do not use yet. Your own file wins from a package file with the same name. If a package is temporarily not installed, its generated files stay.
 
-**Only list packages you trust.** Their Blade files run PHP during a sync, and their commands can contain shell snippets that run when you use them. The settings in their agent blocks are limited to the model, effort, tool limits, skills, step limits, mode and color. Anything else, such as hooks, MCP servers or permission modes, is an error.
+**Only list packages you trust.** Their Blade files run PHP during a sync, and their commands can contain shell snippets that run when you use them. The settings in their agent blocks are limited to the model, effort, tool limits, skills, step limits, mode and color. Anything else, such as hooks, MCP servers or permission modes, is an error. So is `tools` for OpenCode, because it can give access there.
 
 ## Your files are safe
 
