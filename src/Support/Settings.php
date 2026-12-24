@@ -7,7 +7,7 @@ namespace AlexVanSteenhoven\BoostExtended\Support;
 use Illuminate\Support\Facades\Validator;
 use RuntimeException;
 
-/** The choices made in the wizard, stored under "extended" in boost.json. */
+/** The choices made during boost:install, stored under "extended" in boost.json. */
 final class Settings
 {
     private const FILE = 'boost.json';
@@ -32,7 +32,7 @@ final class Settings
             'models.*' => 'array',
             'models.*.*' => 'string',
         ])->fails()) {
-            throw new RuntimeException('"'.self::KEY.'" in '.self::FILE.' is not valid. Fix it, or remove it and run boost-extended:install.');
+            throw new RuntimeException('"'.self::KEY.'" in '.self::FILE.' is not valid. Fix it, or remove it and run boost:install.');
         }
 
         return new self($data['packages'] ?? [], $data['models'] ?? []);

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace AlexVanSteenhoven\BoostExtended;
 
-use AlexVanSteenhoven\BoostExtended\Console\Commands\InstallCommand;
 use AlexVanSteenhoven\BoostExtended\Console\Commands\SyncCommand;
 use AlexVanSteenhoven\BoostExtended\Support\Settings;
 use Illuminate\Console\Events\CommandFinished;
@@ -12,6 +11,7 @@ use Illuminate\Console\Events\CommandStarting;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
+use Symfony\Component\Console\Input\InputInterface;
 use Throwable;
 
 class BoostExtendedServiceProvider extends ServiceProvider
@@ -29,7 +29,7 @@ class BoostExtendedServiceProvider extends ServiceProvider
             return;
         }
 
-        $this->commands([InstallCommand::class, SyncCommand::class]);
+        $this->commands([SyncCommand::class]);
 
         $this->publishes([
             __DIR__.'/../config/boost-extended.php' => config_path('boost-extended.php'),
@@ -63,13 +63,18 @@ class BoostExtendedServiceProvider extends ServiceProvider
                 return;
             }
 
-            Artisan::call('boost-extended:sync', [], $event->output);
-
-            if ($event->command === 'boost:install' && Settings::raw(base_path()) === null) {
-                $event->output->writeln('Run "php artisan boost-extended:install" to choose models and packages for subagents.');
-            }
+            Artisan::call('boost-extended:sync', [
+                '--ask' => $event->command === 'boost:install' && $this->canAsk($event->input),
+            ], $event->output);
         } catch (Throwable $e) {
             $event->output->writeln("<error>Subagents and commands could not be synced: {$e->getMessage()}</error>");
         }
+    }
+
+    /** Not with --no-interaction, or without a terminal, such as in CI. */
+    private function canAsk(InputInterface $input): bool
+    {
+        return $input->isInteractive()
+            && ($this->app->runningUnitTests() || (defined('STDIN') && stream_isatty(STDIN)));
     }
 }
