@@ -20,6 +20,9 @@ abstract class TestCase extends Orchestra
     {
         parent::setUp();
 
+        // Boost only starts outside "testing", but Laravel only fakes prompts inside it.
+        $this->app['env'] = 'testing';
+
         $this->root = str_replace('\\', '/', (string) realpath(sys_get_temp_dir())).'/boost-extended-'.bin2hex(random_bytes(6));
         mkdir($this->root);
         $this->app->setBasePath($this->root);
