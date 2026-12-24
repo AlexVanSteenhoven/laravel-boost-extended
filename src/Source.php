@@ -96,12 +96,12 @@ final class Source
             return [[], trim($content)];
         }
 
-        if (preg_match('/\A---[ \t]*\n(?:(.*?)\n)?---[ \t]*(?:\n(.*))?\z/s', $content, $matches) !== 1) {
+        if (preg_match('/\A---[ \t]*\n(?:(.*?)\n)??---[ \t]*(?:\n(.*))?\z/s', $content, $matches) !== 1) {
             throw new SourceException('The frontmatter has no closing "---".');
         }
 
         try {
-            $meta = Yaml::parse($matches[1]) ?? [];
+            $meta = Yaml::parse($matches[1] ?? '') ?? [];
         } catch (ParseException $e) {
             throw new SourceException('The frontmatter is not valid YAML: '.$e->getMessage().' Values that contain "[", "{" or ": " need quotes.');
         }

@@ -62,7 +62,7 @@ class InstallCommand extends Command
 
                 if ($replace !== []) {
                     $this->info(sprintf('First pass: %d written, %d deleted.', count($result->written), count($result->deleted)));
-                    $result = $this->sync($boost, $settings, $replace);
+                    $result = $this->sync($boost, $settings, array_map(strval(...), $replace));
                 }
             }
 
@@ -82,13 +82,13 @@ class InstallCommand extends Command
             return;
         }
 
-        $settings->packages = array_values(multiselect(
+        $settings->packages = array_map(strval(...), array_values(multiselect(
             label: 'Which packages may add subagents and commands?',
             options: collect($available)->map(fn (array $kinds, string $name): string => $name.' ('.implode(', ', array_keys($kinds)).')')->all(),
             default: array_values(array_intersect($settings->packages, array_keys($available))),
             scroll: 10,
             hint: 'Only select packages you trust. Their commands can run shell snippets when you use them.',
-        ));
+        )));
     }
 
     /** @param  array<int, string>  $agents */

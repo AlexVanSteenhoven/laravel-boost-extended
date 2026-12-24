@@ -1,4 +1,6 @@
-/vendor/
+/vendor
+/build
+/.phpunit.cache
+/.phpunit.result.cache
+/phpunit.xml
 composer.lock
-.phpunit.result.cache
-.phpunit.cache/

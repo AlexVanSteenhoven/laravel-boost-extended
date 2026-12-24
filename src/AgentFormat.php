@@ -78,7 +78,7 @@ final class AgentFormat
      */
     public function subagent(Source $source, string $agent, array $config): string
     {
-        $tier = $config['models'][$source->tier ?? $this->fallbackTier] ?? [];
+        $tier = ($config['models'] ?? [])[$source->tier ?? $this->fallbackTier ?? ''] ?? [];
         $model = $tier['model'] ?? null;
         $effort = self::supportedEffort($source->effort ?? $tier['effort'] ?? null, $config['efforts'] ?? []);
 
